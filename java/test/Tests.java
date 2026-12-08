@@ -38,6 +38,10 @@ public class Tests {
         return new Prediccion(id, id % 4, id % 4, 0.9);
     }
 
+    private static Prediccion pr(int id) {
+        return new Prediccion(id, id % 4, id % 4, id / 2000.0);
+    }
+
     public static void main(String[] args) {
         ListaEnlazada l = new ListaEnlazada();
         check("lista vacia", l.estaVacio() && l.cantidad() == 0 && l.invariantesOk());
@@ -82,34 +86,49 @@ public class Tests {
         check("lifo", h.tope().getId() == 2 && h.desapilar().getId() == 2 && h.desapilar().getId() == 1 && h.estaVacia());
 
         AVLResultados t = new AVLResultados();
-        check("avl vacio", t.estaVacio() && t.altura() == 0 && t.buscar(1) == null && !t.eliminar(1));
+        check("avl vacio", t.estaVacio() && t.altura() == 0 && t.minimo() == null && t.maximo() == null
+                && !t.eliminar(pr(1)) && t.mayores(3).length == 0 && !t.contiene(pr(1)));
         for (int i = 1; i <= 1023; i++) {
-            t.insertar(p(i));
+            t.insertar(pr(i));
         }
         check("avl secuencial balanceado", t.balanceado() && t.tamano() == 1023);
         check("avl altura minima", t.altura() == 10);
-        check("avl buscar", t.buscar(500) != null && t.buscar(5000) == null);
+        check("avl min y max", t.minimo().getId() == 1 && t.maximo().getId() == 1023);
+        Prediccion[] top = t.mayores(3);
+        check("avl mayores", top.length == 3 && top[0].getId() == 1023 && top[1].getId() == 1022 && top[2].getId() == 1021);
+        check("avl mayores k grande", t.mayores(5000).length == 1023);
+        check("avl contiene", t.contiene(pr(500)) && !t.contiene(pr(5000)));
+        final int[] cnt = {0};
+        t.enRango(0.1, 0.2, x -> cnt[0]++);
+        check("avl en rango", cnt[0] == 201);
         for (int i = 1; i <= 1023; i += 2) {
-            t.eliminar(i);
+            check("avl eliminar " + i, t.eliminar(pr(i)));
         }
-        check("avl tras eliminar", t.balanceado() && t.tamano() == 511 && t.buscar(3) == null && t.buscar(4) != null);
+        check("avl tras eliminar", t.balanceado() && t.tamano() == 511 && !t.contiene(pr(3)) && t.contiene(pr(4)));
+        check("avl eliminar inexistente", !t.eliminar(pr(3)));
+
         AVLResultados t2 = new AVLResultados();
-        int[] zig = {50, 20, 70, 10, 30, 25, 28, 27};
-        for (int k : zig) {
-            t2.insertar(p(k));
+        t2.insertar(new Prediccion(1, 0, 0, 0.5));
+        t2.insertar(new Prediccion(2, 0, 0, 0.5));
+        check("avl scores iguales distinto id", t2.tamano() == 2 && t2.mayores(1)[0].getId() == 2);
+        t2.insertar(new Prediccion(2, 0, 3, 0.5));
+        check("avl reemplaza mismo score e id", t2.tamano() == 2 && t2.mayores(1)[0].getPredicho() == 3);
+
+        AVLResultados t3 = new AVLResultados();
+        double[] zig = {0.50, 0.20, 0.70, 0.10, 0.30, 0.25, 0.28, 0.27};
+        for (int k = 0; k < zig.length; k++) {
+            t3.insertar(new Prediccion(k, 0, 0, zig[k]));
         }
-        check("avl rotaciones dobles", t2.balanceado());
-        final int[] prev = {-1};
+        check("avl rotaciones dobles", t3.balanceado() && t3.tamano() == 8);
+        final double[] prev = {-1.0};
         final boolean[] ordenado = {true};
-        t2.inorden(x -> {
-            if (x.getId() <= prev[0]) {
+        t3.inorden(x -> {
+            if (x.getScore() < prev[0]) {
                 ordenado[0] = false;
             }
-            prev[0] = x.getId();
+            prev[0] = x.getScore();
         });
         check("avl inorden", ordenado[0]);
-        t2.insertar(new Prediccion(50, 0, 1, 0.5));
-        check("avl reemplaza clave repetida", t2.tamano() == 8 && t2.buscar(50).getPredicho() == 1);
 
         MatrizConfusion mc = new MatrizConfusion(new String[] {"a", "b"});
         mc.agregar(0, 0);

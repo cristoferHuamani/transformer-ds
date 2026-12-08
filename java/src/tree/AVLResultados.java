@@ -6,20 +6,23 @@ import tad.Prediccion;
 public class AVLResultados {
 
     private static final class Nodo {
-        final int clave;
         Prediccion valor;
         int altura = 1;
         Nodo izq;
         Nodo der;
 
-        Nodo(int clave, Prediccion valor) {
-            this.clave = clave;
+        Nodo(Prediccion valor) {
             this.valor = valor;
         }
     }
 
     private Nodo raiz;
     private int tamano;
+
+    private static int comparar(Prediccion a, Prediccion b) {
+        int c = Double.compare(a.getScore(), b.getScore());
+        return c != 0 ? c : Integer.compare(a.getId(), b.getId());
+    }
 
     private static int altura(Nodo n) {
         return n == null ? 0 : n.altura;
@@ -79,11 +82,12 @@ public class AVLResultados {
     private Nodo insertar(Nodo n, Prediccion p) {
         if (n == null) {
             tamano++;
-            return new Nodo(p.getId(), p);
+            return new Nodo(p);
         }
-        if (p.getId() < n.clave) {
+        int c = comparar(p, n.valor);
+        if (c < 0) {
             n.izq = insertar(n.izq, p);
-        } else if (p.getId() > n.clave) {
+        } else if (c > 0) {
             n.der = insertar(n.der, p);
         } else {
             n.valor = p;
@@ -92,34 +96,36 @@ public class AVLResultados {
         return rebalancear(n);
     }
 
-    public Prediccion buscar(int id) {
+    public boolean contiene(Prediccion p) {
         Nodo n = raiz;
         while (n != null) {
-            if (id < n.clave) {
-                n = n.izq;
-            } else if (id > n.clave) {
-                n = n.der;
-            } else {
-                return n.valor;
+            int c = comparar(p, n.valor);
+            if (c == 0) {
+                return true;
             }
+            n = c < 0 ? n.izq : n.der;
         }
-        return null;
+        return false;
     }
 
-    public boolean eliminar(int id) {
+    public boolean eliminar(Prediccion p) {
+        if (p == null) {
+            return false;
+        }
         int antes = tamano;
-        raiz = eliminar(raiz, id);
+        raiz = eliminar(raiz, p);
         return tamano < antes;
     }
 
-    private Nodo eliminar(Nodo n, int id) {
+    private Nodo eliminar(Nodo n, Prediccion p) {
         if (n == null) {
             return null;
         }
-        if (id < n.clave) {
-            n.izq = eliminar(n.izq, id);
-        } else if (id > n.clave) {
-            n.der = eliminar(n.der, id);
+        int c = comparar(p, n.valor);
+        if (c < 0) {
+            n.izq = eliminar(n.izq, p);
+        } else if (c > 0) {
+            n.der = eliminar(n.der, p);
         } else {
             if (n.izq == null || n.der == null) {
                 tamano--;
@@ -129,12 +135,72 @@ public class AVLResultados {
             while (sucesor.izq != null) {
                 sucesor = sucesor.izq;
             }
-            Nodo copia = new Nodo(sucesor.clave, sucesor.valor);
-            copia.izq = n.izq;
-            copia.der = eliminar(n.der, sucesor.clave);
-            n = copia;
+            n.valor = sucesor.valor;
+            n.der = eliminar(n.der, sucesor.valor);
         }
         return rebalancear(n);
+    }
+
+    public Prediccion minimo() {
+        if (raiz == null) {
+            return null;
+        }
+        Nodo n = raiz;
+        while (n.izq != null) {
+            n = n.izq;
+        }
+        return n.valor;
+    }
+
+    public Prediccion maximo() {
+        if (raiz == null) {
+            return null;
+        }
+        Nodo n = raiz;
+        while (n.der != null) {
+            n = n.der;
+        }
+        return n.valor;
+    }
+
+    public Prediccion[] mayores(int k) {
+        if (k < 0) {
+            throw new IllegalArgumentException("k negativo");
+        }
+        Prediccion[] r = new Prediccion[Math.min(k, tamano)];
+        mayores(raiz, r, new int[] {0});
+        return r;
+    }
+
+    private void mayores(Nodo n, Prediccion[] r, int[] cont) {
+        if (n == null || cont[0] >= r.length) {
+            return;
+        }
+        mayores(n.der, r, cont);
+        if (cont[0] < r.length) {
+            r[cont[0]++] = n.valor;
+        }
+        mayores(n.izq, r, cont);
+    }
+
+    public void enRango(double min, double max, Consumer<Prediccion> accion) {
+        enRango(raiz, min, max, accion);
+    }
+
+    private void enRango(Nodo n, double min, double max, Consumer<Prediccion> accion) {
+        if (n == null) {
+            return;
+        }
+        double s = n.valor.getScore();
+        if (s >= min) {
+            enRango(n.izq, min, max, accion);
+        }
+        if (s >= min && s <= max) {
+            accion.accept(n.valor);
+        }
+        if (s <= max) {
+            enRango(n.der, min, max, accion);
+        }
     }
 
     public void inorden(Consumer<Prediccion> accion) {
@@ -177,10 +243,10 @@ public class AVLResultados {
         if (n.altura != 1 + Math.max(altura(n.izq), altura(n.der))) {
             return false;
         }
-        if (n.izq != null && n.izq.clave >= n.clave) {
+        if (n.izq != null && comparar(n.izq.valor, n.valor) >= 0) {
             return false;
         }
-        if (n.der != null && n.der.clave <= n.clave) {
+        if (n.der != null && comparar(n.der.valor, n.valor) <= 0) {
             return false;
         }
         return balanceado(n.izq) && balanceado(n.der);
